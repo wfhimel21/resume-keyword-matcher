@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Extract email addresses, phone numbers and dates from PDF and text files.">
+  <title>Contact & Date Extractor</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #e4e8f0;
+      --primary: #3d5afe;
+      --primary-dark: #2945d5;
+      --soft: #eef1ff;
+      --success: #147d5a;
+      --shadow: 0 16px 45px rgba(24, 39, 75, .07);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 12% 0%, #e9edff 0, transparent 34%), var(--bg);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .shell { width: min(920px, calc(100% - 32px)); margin: 54px auto 36px; }
+    .topline { display: flex; align-items: center; gap: 10px; color: var(--primary); font-size: 12px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--soft); font-size: 17px; }
+    h1 { margin: 16px 0 8px; font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -.045em; }
+    .intro { max-width: 680px; color: var(--muted); line-height: 1.65; margin: 0 0 25px; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 25px; box-shadow: var(--shadow); }
+    .step-label { display: block; margin-bottom: 11px; font-size: 15px; font-weight: 750; }
+    .dropzone {
+      display: block; padding: 30px 20px; border: 1.5px dashed #b9c4df; border-radius: 15px;
+      background: #fafbff; text-align: center; transition: .18s ease;
+    }
+    .dropzone.dragover { border-color: var(--primary); background: #f0f3ff; }
+    .upload-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; margin: 0 auto 12px; background: var(--soft); color: var(--primary); font-size: 23px; }
+    .dropzone strong { display: block; font-size: 15px; }
+    .dropzone span { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); }
+    input[type="file"] { display: block; width: min(100%, 330px); margin: 15px auto 0; color: var(--muted); font-size: 13px; }
+    .file-info { min-height: 20px; margin-top: 12px; text-align: center; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .actions { display: flex; align-items: center; gap: 13px; flex-wrap: wrap; margin-top: 21px; }
+    button {
+      appearance: none; border: 0; border-radius: 11px; padding: 13px 19px; background: var(--primary);
+      color: #fff; font: inherit; font-size: 14px; font-weight: 750; cursor: pointer; transition: .15s ease;
+    }
+    button:hover:not(:disabled) { background: var(--primary-dark); transform: translateY(-1px); }
+    button:disabled { cursor: wait; opacity: .58; }
+    .status { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .progress-wrap { display: none; width: 100%; height: 7px; background: #edf0f6; border-radius: 99px; overflow: hidden; margin-top: 5px; }
+    .progress-bar { width: 0; height: 100%; background: var(--primary); transition: width .2s ease; }
+    .results { display: none; margin-top: 20px; }
+    .results-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    h2 { margin: 0; font-size: 21px; letter-spacing: -.025em; }
+    .counts { margin-top: 5px; color: var(--muted); font-size: 13px; }
+    .table-wrap { width: 100%; overflow-x: auto; margin-top: 21px; border: 1px solid var(--line); border-radius: 13px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+    thead { background: #f8f9fc; }
+    th, td { padding: 13px 15px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: #596579; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: 0; }
+    td.value { min-width: 230px; overflow-wrap: anywhere; font-weight: 600; }
+    .tag { display: inline-block; padding: 5px 9px; border-radius: 999px; background: var(--soft); color: #3449b8; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    .empty { padding: 26px 16px; color: var(--muted); text-align: center; line-height: 1.5; }
+    .footnote { margin: 17px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    footer { padding: 22px 0 0; text-align: center; color: #8992a4; font-size: 12px; }
+    @media (max-width: 600px) {
+      .shell { margin-top: 30px; }
+      .panel { padding: 18px; border-radius: 16px; }
+      .dropzone { padding: 24px 12px; }
+      th, td { padding: 11px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="topline"><span class="mark" aria-hidden="true">⌕</span> Document utility</div>
+    <h1>Contact & Date Extractor</h1>
+    <p class="intro">Upload a PDF or plain-text file. The tool extracts email addresses, phone numbers and dates, then displays the results in one table. Scanned PDFs are processed with OCR.</p>
+
+    <section class="panel" aria-labelledby="upload-title">
+      <label class="step-label" id="upload-title" for="fileInput">Select a PDF or text file</label>
+      <label class="dropzone" id="dropzone" for="fileInput">
+        <span class="upload-icon" aria-hidden="true">↑</span>
+        <strong>Choose a file or drag it here</strong>
+        <span>Supported formats: PDF, TXT</span>
+        <input id="fileInput" type="file" accept=".pdf,.txt,application/pdf,text/plain">
+      </label>
+      <div class="file-info" id="fileInfo">No file selected</div>
+      <div class="actions">
+        <button id="extractBtn" type="button" disabled>Extract information</button>
+        <span class="status" id="status" role="status" aria-live="polite">Select a file to begin.</span>
+        <div class="progress-wrap" id="progressWrap" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
+      </div>
+    </section>
+
+    <section class="panel results" id="results" aria-labelledby="results-title">
+      <div class="results-head">
+        <div>
+          <h2 id="results-title">Extraction results</h2>
+          <div class="counts" id="resultCounts"></div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Type</th><th scope="col">Extracted value</th><th scope="col">Found on</th></tr></thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+        <div class="empty" id="emptyState" hidden>No email addresses, phone numbers or dates were detected in this file.</div>
+      </div>
+      <p class="footnote">OCR uses English text recognition. OCR results can contain mistakes, especially with blurry scans, unusual fonts or low-resolution pages. Check important details against the original document.</p>
+    </section>
+
+    <footer>Files are processed in your browser. The document itself is not sent to a website server.</footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script type="module">
+    import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs";
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs";
+
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+    const fileInfo = document.getElementById("fileInfo");
+    const extractBtn = document.getElementById("extractBtn");
+    const status = document.getElementById("status");
+    const results = document.getElementById("results");
+    const resultsBody = document.getElementById("resultsBody");
+    const emptyState = document.getElementById("emptyState");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressBar = document.getElementById("progressBar");
+    const resultCounts = document.getElementById("resultCounts");
+
+    let selectedFile = null;
+
+    fileInput.addEventListener("change", () => setSelectedFile(fileInput.files[0] || null));
+
+    for (const eventName of ["dragenter", "dragover"]) {
+      dropzone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    }
+    for (const eventName of ["dragleave", "drop"]) {
+      dropzone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    }
+    dropzone.addEventListener("drop", event => {
+      const file = event.dataTransfer?.files?.[0];
+      if (file) setSelectedFile(file);
+    });
+
+    function setSelectedFile(file) {
+      selectedFile = file;
+      const valid = file && (file.name.toLowerCase().endsWith(".pdf") || file.name.toLowerCase().endsWith(".txt"));
+      if (!valid) {
+        selectedFile = null;
+        fileInput.value = "";
+        fileInfo.textContent = file ? "Unsupported file. Please choose a PDF or TXT file." : "No file selected";
+        extractBtn.disabled = true;
+        return;
+      }
+      fileInfo.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
+      extractBtn.disabled = false;
+      status.textContent = "Ready to extract.";
+      results.style.display = "none";
+    }
+
+    function updateProgress(percent, message) {
+      progressWrap.style.display = "block";
+      progressBar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+      if (message) status.textContent = message;
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[char]));
+    }
+
+    async function extractFromTextFile(file) {
+      const text = await file.text();
+      return [{ text, location: "Text file" }];
+    }
+
+    async function extractFromPdf(file) {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const pdf = await pdfjsLib.getDocument({ data }).promise;
+      const pages = [];
+      let ocrWorker = null;
+
+      try {
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+          updateProgress(((pageNumber - 1) / pdf.numPages) * 100, `Reading PDF page ${pageNumber} of ${pdf.numPages}...`);
+          const page = await pdf.getPage(pageNumber);
+          const textContent = await page.getTextContent();
+          const selectableText = textContent.items.map(item => item.str).join(" ").trim();
+
+          // Use the embedded text layer when available. If the page is image-only (or nearly empty), OCR it.
+          if (selectableText.length >= 25) {
+            pages.push({ text: selectableText, location: `Page ${pageNumber}` });
+            continue;
+          }
+
+          if (!window.Tesseract) {
+            throw new Error("The OCR library did not load. Check your internet connection and reload the page.");
+          }
+          if (!ocrWorker) {
+            updateProgress(((pageNumber - 1) / pdf.numPages) * 100, "Starting OCR engine...");
+            ocrWorker = await window.Tesseract.createWorker("eng", 1, {
+              logger: message => {
+                if (message.status === "recognizing text" && typeof message.progress === "number") {
+                  const overall = ((pageNumber - 1 + message.progress) / pdf.numPages) * 100;
+                  updateProgress(overall, `Running OCR on page ${pageNumber} of ${pdf.numPages}...`);
+                }
+              }
+            });
+          }
+
+          const viewport = page.getViewport({ scale: 2.0 });
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({ canvasContext: context, viewport }).promise;
+          const ocrResult = await ocrWorker.recognize(canvas);
+          pages.push({ text: ocrResult.data.text || "", location: `Page ${pageNumber} (OCR)` });
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+      } finally {
+        if (ocrWorker) await ocrWorker.terminate();
+      }
+      return pages;
+    }
+
+    function findMatches(text, regex, type, location, output) {
+      regex.lastIndex = 0;
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        const value = match[0].trim();
+        if (value) output.push({ type, value, location });
+        if (match.index === regex.lastIndex) regex.lastIndex++;
+      }
+    }
+
+    function extractDetails(pages) {
+      const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+      const phoneRegex = /(?<!\d)(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,5}\)?[\s.-]?)?\d{3,5}[\s.-]?\d{3,5}(?!\d)/g;
+      const dateRegex = /\b(?:\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{2,4})\b/gi;
+      const found = [];
+
+      for (const page of pages) {
+        findMatches(page.text, emailRegex, "Email", page.location, found);
+        findMatches(page.text, dateRegex, "Date", page.location, found);
+        const phoneMatches = [];
+        findMatches(page.text, phoneRegex, "Phone number", page.location, phoneMatches);
+        for (const item of phoneMatches) {
+          const digitCount = item.value.replace(/\D/g, "").length;
+          // Keep normal 10-digit numbers and international numbers with country codes.
+          if (digitCount >= 10 && digitCount <= 15) found.push(item);
+        }
+      }
+
+      // Combine repeated values and retain every page/location where each value appeared.
+      const merged = new Map();
+      for (const item of found) {
+        const key = `${item.type}|${item.value.toLowerCase()}`;
+        if (!merged.has(key)) merged.set(key, { ...item, locations: new Set() });
+        merged.get(key).locations.add(item.location);
+      }
+      return [...merged.values()].map(item => ({
+        type: item.type,
+        value: item.value,
+        location: [...item.locations].join(", ")
+      }));
+    }
+
+    function displayResults(items) {
+      resultsBody.innerHTML = "";
+      const counts = { Email: 0, "Phone number": 0, Date: 0 };
+      for (const item of items) counts[item.type]++;
+      resultCounts.textContent = `${items.length} unique item${items.length === 1 ? "" : "s"} found · ${counts.Email} email(s) · ${counts["Phone number"]} phone number(s) · ${counts.Date} date(s)`;
+      emptyState.hidden = items.length !== 0;
+
+      for (const item of items) {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td><span class="tag">${escapeHtml(item.type)}</span></td><td class="value">${escapeHtml(item.value)}</td><td>${escapeHtml(item.location)}</td>`;
+        resultsBody.appendChild(row);
+      }
+      results.style.display = "block";
+      results.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    extractBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      extractBtn.disabled = true;
+      results.style.display = "none";
+      progressBar.style.width = "0%";
+      progressWrap.style.display = "block";
+
+      try {
+        const isPdf = selectedFile.name.toLowerCase().endsWith(".pdf");
+        const pages = isPdf
+          ? await extractFromPdf(selectedFile)
+          : await extractFromTextFile(selectedFile);
+        updateProgress(100, "Finishing extraction...");
+        const items = extractDetails(pages);
+        displayResults(items);
+        status.textContent = "Extraction complete.";
+      } catch (error) {
+        console.error(error);
+        status.textContent = error?.message || "Something went wrong while reading this file.";
+      } finally {
+        extractBtn.disabled = false;
+        progressWrap.style.display = "none";
+      }
+    });
+  </script>
+</body>
+</html>
